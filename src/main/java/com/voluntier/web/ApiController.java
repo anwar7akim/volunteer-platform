@@ -69,8 +69,9 @@ public class ApiController {
     }
 
     @GetMapping("/my/registrations")
-    public List<Registration> mine(@RequestHeader(value = "X-Auth-Token", required = false) String token) {
-        return registrations.upcomingFor(user(token));
+    public List<Map<String, Object>> mine(@RequestHeader(value = "X-Auth-Token", required = false) String token) {
+        return registrations.upcomingFor(user(token)).stream()
+            .map(r -> view(opportunities.get(r.opportunityId()))).toList();
     }
 
     /** FR-006 */

@@ -1,65 +1,121 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>VolunTier prototype</title>
 <style>
-body{font-family:Helvetica,Arial,sans-serif;max-width:900px;margin:24px auto;padding:0 12px}
+body{font-family:Helvetica,Arial,sans-serif;max-width:900px;margin:0 auto;padding:0 12px 40px;color:#222}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #2b5797;padding:14px 0}
+h1{margin:0;font-size:22px;color:#2b5797}
+nav{display:flex;gap:4px;margin:12px 0}
+nav button{border:1px solid #bbb;background:#f4f4f4;padding:8px 16px;border-radius:6px 6px 0 0;cursor:pointer}
+nav button.active{background:#2b5797;color:#fff;border-color:#2b5797}
+.screen{display:none}.screen.active{display:block}
 .card{border:1px solid #bbb;border-radius:6px;padding:10px;margin:8px 0}
 .tag{display:inline-block;background:#dde6f3;border-radius:4px;padding:1px 6px;font-size:12px;margin-right:4px}
-.err{color:#b00020}.ok{color:#176b2c}input,button,select{margin:2px;padding:4px}
+.err{color:#b00020}.ok{color:#176b2c}input,button,select{margin:2px;padding:5px}
+.muted{color:#666;font-size:13px}
 </style></head><body>
-<h1>VolunTier prototype</h1>
-<p>Each panel shows the requirement and the unit test cases that cover it.</p>
+<header><h1>VolunTier</h1><div><span id="who" class="muted">Not signed in</span> <button id="logout" onclick="logout()" style="display:none">Sign Out</button></div></header>
+<nav>
+  <button id="tab-login" class="active" onclick="go('login')">Sign In</button>
+  <button id="tab-browse" onclick="go('browse')" style="display:none">Opportunities</button>
+  <button id="tab-mine" onclick="go('mine')" style="display:none">My Registrations</button>
+  <button id="tab-post" onclick="go('post')" style="display:none">Post Opportunity</button>
+</nav>
 
-<div class="card" id="login">
-  <b>Sign In</b> <span class="tag">FR-001</span><span class="tag">TC-001 to TC-007</span><br>
-  <input id="email" value="volunteer@voluntier.test" size="28">
-  <input id="password" type="password" value="password">
-  <button onclick="login()">Sign In</button>
-  <span id="who"></span><div id="loginMsg"></div>
-</div>
+<section class="screen active" id="login">
+  <p><span class="tag">FR-001</span><span class="tag">TC-001 to TC-007</span> Sign in with a demo account. Your role decides which screens you see.</p>
+  <div class="card">
+    <select id="demo" onchange="fillDemo()">
+      <option value="volunteer@voluntier.test">Volunteer</option>
+      <option value="volunteer2@voluntier.test">Volunteer 2</option>
+      <option value="coordinator@voluntier.test">Coordinator</option>
+      <option value="admin@voluntier.test">Administrator</option>
+    </select>
+    <input id="email" value="volunteer@voluntier.test" size="28">
+    <input id="password" type="password" value="password">
+    <button onclick="login()">Sign In</button>
+    <div id="loginMsg"></div>
+  </div>
+</section>
 
-<div class="card">
-  <b>Browse Opportunities</b> <span class="tag">FR-002</span><span class="tag">TC-008 to TC-012</span><br>
+<section class="screen" id="browse">
+  <p><span class="tag">FR-002</span><span class="tag">TC-008 to TC-012</span><span class="tag">FR-003</span><span class="tag">TC-013 to TC-016</span> Search, then register. Capacity and duplicate checks apply.</p>
   <input id="search" placeholder="Search"> <input id="category" placeholder="Category">
   <button onclick="load()">Search</button>
   <div id="msg"></div><div id="list"></div>
-  <p><span class="tag">FR-003</span><span class="tag">TC-013 to TC-016</span> Register. Capacity and duplicate checks apply.</p>
-</div>
+</section>
 
-<div class="card" id="post" style="display:none">
-  <b>Post an Opportunity</b> <span class="tag">FR-006</span><span class="tag">TC-023 to TC-027</span><br>
-  <input id="t" placeholder="Title"> <input id="d" placeholder="Description">
-  <input id="c" placeholder="Category"> <input id="s" type="datetime-local">
-  <input id="l" placeholder="Location"> <input id="cap" type="number" placeholder="Capacity" style="width:90px">
-  <button onclick="post()">Post</button><div id="postMsg"></div>
-</div>
+<section class="screen" id="mine">
+  <p><span class="tag">FR-004</span><span class="tag">TC-017 to TC-019</span> Your registrations. Withdraw needs more than 3 days notice.</p>
+  <div id="mineMsg"></div><div id="mineList"></div>
+</section>
+
+<section class="screen" id="post">
+  <p><span class="tag">FR-006</span><span class="tag">TC-023 to TC-027</span> Coordinators post opportunities.</p>
+  <div class="card">
+    <input id="t" placeholder="Title"> <input id="d" placeholder="Description">
+    <input id="c" placeholder="Category"> <input id="s" type="datetime-local">
+    <input id="l" placeholder="Location"> <input id="cap" type="number" placeholder="Capacity" style="width:90px">
+    <button onclick="postOpp()">Post</button><div id="postMsg"></div>
+  </div>
+</section>
 <script>
-let token=null;
+let token=null,role=null;
+const $=id=>document.getElementById(id);
 const h=()=>({'Content-Type':'application/json','X-Auth-Token':token||''});
-const show=(id,text,ok)=>{const e=document.getElementById(id);e.textContent=text;e.className=ok?'ok':'err'};
-async function call(url,opt){const r=await fetch(url,opt);const b=r.status===200&&r.headers.get('content-type')?.includes('json')?await r.json():(r.ok?{}:await r.json().catch(()=>({})));return {ok:r.ok,body:b}}
+const show=(id,text,ok)=>{$(id).textContent=text;$(id).className=ok?'ok':'err'};
+const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function call(url,opt){const r=await fetch(url,opt);let b={};try{b=await r.json()}catch(e){}return {ok:r.ok,body:b}}
+function go(name){
+  document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('active',e.id===name));
+  document.querySelectorAll('nav button').forEach(e=>e.classList.toggle('active',e.id==='tab-'+name));
+  if(name==='browse')load();if(name==='mine')loadMine();
+}
+function fillDemo(){email.value=$('demo').value;password.value='password'}
+function tabs(){
+  const in_=!!token;
+  $('tab-login').style.display=in_?'none':'';
+  $('tab-browse').style.display=in_?'':'none';
+  $('tab-mine').style.display=in_&&role==='VOLUNTEER'?'':'none';
+  $('tab-post').style.display=in_&&role==='COORDINATOR'?'':'none';
+  $('logout').style.display=in_?'':'none';
+}
 async function login(){
   const r=await call('/api/login',{method:'POST',headers:h(),body:JSON.stringify({email:email.value,password:password.value})});
-  if(!r.ok){show('loginMsg',r.body.error,false);return}
-  token=r.body.token;show('loginMsg','',true);who.textContent=' Signed in as '+r.body.email+' ('+r.body.role+')';
-  post.style.display=r.body.role==='COORDINATOR'?'block':'none';load();
+  if(!r.ok){show('loginMsg',r.body.error||'Sign in failed.',false);return}
+  token=r.body.token;role=r.body.role;show('loginMsg','',true);
+  $('who').textContent=r.body.email+' ('+role+')';tabs();go('browse');
 }
+function logout(){token=null;role=null;$('who').textContent='Not signed in';tabs();go('login')}
 async function load(){
   const q=new URLSearchParams({search:search.value,category:category.value});
   const r=await call('/api/opportunities?'+q,{headers:h()});
   if(!r.ok){show('msg',r.body.error,false);return}
   list.innerHTML='';
   if(!r.body.length){show('msg','No opportunities match your search.',false);return}
-  show('msg','',true);
+  $('msg').textContent='';
   r.body.forEach(o=>{const d=document.createElement('div');d.className='card';
-    d.innerHTML=`<b>${o.title}</b> (${o.category})<br>${o.description}<br>${o.start} at ${o.location}<br>Spaces left: ${o.remaining} of ${o.capacity}<br>`;
-    const b=document.createElement('button');b.textContent='Register';b.onclick=async()=>{
+    d.innerHTML=`<b>${esc(o.title)}</b> (${esc(o.category)})<br>${esc(o.description)}<br>${esc(o.start)} at ${esc(o.location)}<br>Spaces left: ${o.remaining} of ${o.capacity}<br>`;
+    if(role==='VOLUNTEER'){const b=document.createElement('button');b.textContent='Register';b.onclick=async()=>{
       const x=await call('/api/opportunities/'+o.id+'/register',{method:'POST',headers:h()});
-      show('msg',x.ok?'Registered for '+o.title+'.':x.body.error,x.ok);if(x.ok)load()};
-    d.appendChild(b);list.appendChild(d)});
+      show('msg',x.ok?'Registered for '+o.title+'.':x.body.error,x.ok);if(x.ok)load()};d.appendChild(b)}
+    list.appendChild(d)});
 }
-async function post(){
+async function loadMine(){
+  const r=await call('/api/my/registrations',{headers:h()});
+  mineList.innerHTML='';
+  if(!r.ok){show('mineMsg',r.body.error,false);return}
+  if(!r.body.length){show('mineMsg','You have no registrations. Open Opportunities to register.',false);return}
+  $('mineMsg').textContent='';
+  r.body.forEach(o=>{const d=document.createElement('div');d.className='card';
+    d.innerHTML=`<b>${esc(o.title)}</b><br>${esc(o.start)} at ${esc(o.location)}<br>`;
+    const b=document.createElement('button');b.textContent='Withdraw';b.onclick=async()=>{
+      const x=await call('/api/opportunities/'+o.id+'/register',{method:'DELETE',headers:h()});
+      show('mineMsg',x.ok?'Withdrawn from '+o.title+'.':x.body.error,x.ok);if(x.ok)loadMine()};
+    d.appendChild(b);mineList.appendChild(d)});
+}
+async function postOpp(){
   const body={title:t.value,description:d.value,category:c.value,start:s.value?s.value+':00':null,location:l.value,capacity:+cap.value};
   const r=await call('/api/opportunities',{method:'POST',headers:h(),body:JSON.stringify(body)});
-  show('postMsg',r.ok?'Opportunity posted.':r.body.error,r.ok);if(r.ok)load();
+  show('postMsg',r.ok?'Opportunity posted. It now shows under Opportunities.':r.body.error,r.ok);
 }
 </script></body></html>
