@@ -74,4 +74,17 @@ class ApiFlowTest {
                 .content("{\"title\":\"Library Help\",\"description\":\"d\",\"category\":\"Education\",\"start\":\"2099-01-01T10:00:00\",\"location\":\"l\",\"capacity\":3}"))
             .andExpect(status().isCreated());
     }
+
+    @Test void TC017_api_myRegistrationsListsThenWithdrawFarEvent() throws Exception {
+        String token = login("volunteer@voluntier.test");
+        String list = mvc.perform(get("/api/opportunities").param("search", "Food").header("X-Auth-Token", token))
+            .andReturn().getResponse().getContentAsString();
+        String id = list.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        mvc.perform(post("/api/opportunities/" + id + "/register").header("X-Auth-Token", token)).andExpect(status().isOk());
+        mvc.perform(get("/api/my/registrations").header("X-Auth-Token", token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Food Bank Sorting"));
+        mvc.perform(delete("/api/opportunities/" + id + "/register").header("X-Auth-Token", token)).andExpect(status().isOk());
+        mvc.perform(get("/api/my/registrations").header("X-Auth-Token", token))
+            .andExpect(jsonPath("$.length()").value(0));
+    }
 }
